@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Redline Labyrinth</title>
+<style>
+  @font-face { font-family: Roboto; font-weight: 400; src: url(fonts/roboto-400.woff2) }
+  @font-face { font-family: Roboto; font-weight: 500; src: url(fonts/roboto-500.woff2) }
+  @font-face { font-family: Roboto; font-weight: 700; src: url(fonts/roboto-700.woff2) }
+  @font-face { font-family: Roboto; font-weight: 900; src: url(fonts/roboto-900.woff2) }
+  @font-face { font-family: "Roboto Condensed"; font-weight: 700; src: url(fonts/roboto-condensed-700.woff2) }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0B0E13; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none }
+  #safe { position: fixed; visibility: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+</style>
+<canvas id="game" aria-label="Redline Labyrinth"></canvas>
+<div id="safe"></div>
+<script src="game.js"></script>
+</html>

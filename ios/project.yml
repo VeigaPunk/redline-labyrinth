@@ -1,0 +1,53 @@
+# XcodeGen spec: `xcodegen generate` in this folder writes RedlineLabyrinth.xcodeproj (not tracked).
+name: RedlineLabyrinth
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    # The Android versionName. Raise CURRENT_PROJECT_VERSION for every published build.
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # No team: CI builds for iPhone unsigned and the sideloading tool signs with the player's own Apple ID.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: ""
+    "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+targets:
+  RedlineLabyrinth:
+    type: application
+    platform: iOS
+    sources:
+      - App/Sources
+      - App/Resources
+      # The game itself: web/build.sh compiles the Android app's Kotlin into it.
+      - path: build/web
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.veigapunk.redline
+        INFOPLIST_FILE: App/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_IDENTITY: ""
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+  RedlineLabyrinthUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: RedlineLabyrinth
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.veigapunk.redline.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  RedlineLabyrinth:
+    build:
+      targets:
+        RedlineLabyrinth: all
+        RedlineLabyrinthUITests: [test]
+    test:
+      targets: [RedlineLabyrinthUITests]
