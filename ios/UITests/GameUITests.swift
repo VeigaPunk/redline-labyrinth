@@ -14,6 +14,12 @@ final class GameUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: x / 874, dy: y / 402))
     }
 
+    /// The page names its picture once it has drawn a frame; the first web page on a cold simulator can take a minute.
+    private func start() {
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["Game screen"].waitForExistence(timeout: 180), "the game never drew")
+    }
+
     private func tap(_ x: CGFloat, _ y: CGFloat) { at(x, y).tap() }
 
     private func drag(_ x: CGFloat, _ y: CGFloat, to x2: CGFloat, _ y2: CGFloat, hold: TimeInterval) {
@@ -27,8 +33,8 @@ final class GameUITests: XCTestCase {
     }
 
     func testRoomIsPlayed() throws {
-        app.launch()
-        try shot("1-title", after: 6)
+        start()
+        try shot("1-title")
         tap(180, 325)
         try shot("2-room")
         drag(200, 250, to: 290, 250, hold: 1.5)
@@ -39,7 +45,7 @@ final class GameUITests: XCTestCase {
         try shot("4-paused")
 
         app.terminate()
-        app.launch()
-        try shot("5-title-again", after: 6)
+        start()
+        try shot("5-title-again")
     }
 }

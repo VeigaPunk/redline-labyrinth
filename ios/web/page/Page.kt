@@ -42,6 +42,7 @@ private class Page(private val game: WebGame) {
     private var layout = ""
     private var scale = 1f
     private var paused = false
+    private var drawn = false
     private val held = HashSet<Int>()
     private val buttons = BooleanArray(17)
     private val stick = FloatArray(4)
@@ -49,6 +50,9 @@ private class Page(private val game: WebGame) {
     fun open() {
         fit()
         window.addEventListener("resize") { fit() }
+        // The notch's insets can arrive after the page has its size, and no resize event tells of them.
+        val seen: dynamic = { fit() }
+        js("new ResizeObserver(seen)").observe(edges, js("({ box: 'border-box' })"))
         for (type in arrayOf("pointerdown", "pointermove", "pointerup", "pointercancel")) {
             element.addEventListener(type) { e: dynamic -> pointer(type, e) }
         }
@@ -90,6 +94,10 @@ private class Page(private val game: WebGame) {
         if (paused) return
         gamepad()
         game.frame(canvas, (ms * 1e6).toLong())
+        if (!drawn) {
+            drawn = true
+            element.setAttribute("aria-label", "Game screen")
+        }
     }
 
     private fun pointer(type: String, e: dynamic) {
