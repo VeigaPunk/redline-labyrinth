@@ -1,0 +1,34 @@
+name: Publish release
+
+# Publishes the signed APK kept on the `dist` branch as a GitHub release.
+# Runs when this file changes, when the repository is made public, or by hand.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
+  public:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dist
+      - name: Create the release if it does not exist yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(cat VERSION)"
+          apk="redline-labyrinth-$(cat VERSION).apk"
+          sha256sum -c "$apk.sha256"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists."
+            exit 0
+          fi
+          gh release create "$tag" "$apk" "$apk.sha256" -R "$GITHUB_REPOSITORY" \
+            --target main --title "Redline Labyrinth $(cat VERSION)" --notes-file RELEASE_NOTES.md
