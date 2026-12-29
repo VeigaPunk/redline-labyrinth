@@ -288,11 +288,11 @@ class Screens(private val g: Game) {
         c.restore()
 
         val y = H - 270f + min(0f, g.bottom - H)
-        tallyRow(c, mr, y + 82f, W > 2150f)
+        tallyRow(c, mr, y + 82f, ml + 1388f + 40f)
     }
 
-    /** Solved count and medals, right-aligned. */
-    private fun tallyRow(c: Canvas, right: Float, baseline: Float, withCount: Boolean = true) {
+    /** Solved count and medals, right-aligned; the count is left out when it would reach past [left]. */
+    private fun tallyRow(c: Canvas, right: Float, baseline: Float, left: Float = 0f) {
         var x = right
         for (i in 2 downTo 0) {
             val s = NUM[tally[i]]
@@ -301,7 +301,8 @@ class Screens(private val g: Game) {
             ui.medal(c, MEDALS[i], x, baseline - 14f, 24f)
             x -= 56f
         }
-        if (withCount) ui.text(c, ui.label, solved, x, baseline - 1f, 30f, Theme.MUTED, Paint.Align.RIGHT)
+        ui.label.textSize = 30f
+        if (x - ui.label.measureText(solved) >= left) ui.text(c, ui.label, solved, x, baseline - 1f, 30f, Theme.MUTED, Paint.Align.RIGHT)
     }
 
     // --- room list ----------------------------------------------------------------------------------------------

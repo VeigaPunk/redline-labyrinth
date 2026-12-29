@@ -1,0 +1,9 @@
+{
+  "tag": "v1.0.0",
+  "title": "Redline Labyrinth 1.0.0",
+  "file": "redline-labyrinth-1.0.0.ipa",
+  "run": 52390856732,
+  "artifact": "redline-labyrinth-ipa",
+  "sha256": "25e36e82a5c3b9edc10ab45d455e598d643c15767eb2b4f0afbabe3bb028ba07",
+  "notes": "## iPhone\n\n`redline-labyrinth-1.0.0.ipa` is the iPhone and iPad version, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256: `25e36e82a5c3b9edc10ab45d455e598d643c15767eb2b4f0afbabe3bb028ba07`\n"
+}

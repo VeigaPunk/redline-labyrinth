@@ -56,6 +56,16 @@ The same run renders every screen and a frame of every room to `app/build/shots/
 Robolectric's native graphics, and writes a difficulty report to
 `app/build/reports/rooms.txt`.
 
+## iPhone and iPad
+
+The same game runs on iOS 16 and newer from `ios/`. `ios/web/build.sh` compiles the Android app's own Kotlin to
+JavaScript, with a small stand-in for the parts of Android it uses, and a small Swift app shows the result.
+It is not on the App Store. Install the `.ipa` with [SideStore](https://sidestore.io), AltStore or Sideloadly, which
+sign it with your own Apple ID. With a free Apple ID the signature lasts 7 days, and SideStore and AltStore renew it.
+
+The `iOS` workflow builds the `.ipa` on a GitHub Mac (artifact `redline-labyrinth-ipa`), checks it and plays the game in an iPhone
+simulator. It has not been tried on a physical iPhone yet.
+
 ## Build
 
 Requires JDK 17+ and the Android SDK (platform 36).
