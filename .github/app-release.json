@@ -1,0 +1,21 @@
+{
+  "tag": "v1.0.1",
+  "title": "Redline Labyrinth 1.0.1",
+  "notes": "Installs over 1.0.0 and keeps your data.\n\n## What is new\n\n- Music starts once other apps stop playing, or when you turn it off and on in Settings.\n- Rotating, unfolding or resizing the window keeps your red path and the ghost trail, and the maze always fits.\n- A held stick keeps steering after a pause.\n- Leaving the app while a room changes brings you back to a paused room.\n- The screen stays on only while you play.\n- Main buttons are easier to read, and medal totals have a line of their own.\n\n## iPhone\n\n- Lifting one finger no longer lets go of the others.\n- A controller that disconnects lets go of its buttons and the stick.\n- The score is quiet while another app plays music.\n\n`redline-labyrinth-1.0.1.ipa` is the iPhone and iPad version, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `redline-labyrinth-1.0.1.apk`: `d5cddd055d41180ea5806d7157a1aba0559434ab6fa4eaff995d27255ea34733`\n- `redline-labyrinth-1.0.1.ipa`: `e1b8a7afda4ee8c79ebdd17ad3052a7d828a3b902fb64e5cbcfc16ce7f1a85dd`\n",
+  "files": [
+    {
+      "name": "redline-labyrinth-1.0.1.apk",
+      "branch": "downloads",
+      "path": "redline-labyrinth.apk",
+      "sha256": "d5cddd055d41180ea5806d7157a1aba0559434ab6fa4eaff995d27255ea34733"
+    }
+  ],
+  "ipas": [
+    {
+      "run": 52829759571,
+      "artifact": "redline-labyrinth-ipa",
+      "name": "redline-labyrinth-1.0.1.ipa",
+      "sha256": "e1b8a7afda4ee8c79ebdd17ad3052a7d828a3b902fb64e5cbcfc16ce7f1a85dd"
+    }
+  ]
+}

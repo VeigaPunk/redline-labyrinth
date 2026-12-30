@@ -16,7 +16,7 @@ you stays on the floor after a death, so you can see exactly where it went wrong
 
 ## Install
 
-Download `redline-labyrinth-1.0.0.apk` from the
+Download `redline-labyrinth-1.0.1.apk` from the
 [latest release](../../releases/latest) and open it on your phone. Android 7.0 or newer.
 The app is about 100 KB, works offline, and has no ads, accounts or tracking. Its only
 permission is vibration.
