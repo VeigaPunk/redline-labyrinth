@@ -114,13 +114,13 @@ class Screens(private val g: Game) {
             out += Widget(id, Widget.Kind.TOGGLE, x, y - 48f, x + cw, y + 48f, label).also { it.on = on }
         }
 
-        fun slider(id: Int, x: Float, y: Float, v: Int, enabled: Boolean) {
-            out += Widget(id, Widget.Kind.SLIDER, x + 6f, y - 40f, x + cw - 6f, y + 40f, "", enabled).also { it.value = v / 100f }
+        fun slider(id: Int, x: Float, y: Float, v: Int, enabled: Boolean, label: String) {
+            out += Widget(id, Widget.Kind.SLIDER, x + 6f, y - 40f, x + cw - 6f, y + 40f, label, enabled).also { it.value = v / 100f }
         }
         toggle(Id.SFX, x1, y0, "SOUND EFFECTS", s.sfx)
-        slider(Id.SFX_VOL, x1, y0 + 92f, s.sfxVolume, s.sfx)
+        slider(Id.SFX_VOL, x1, y0 + 92f, s.sfxVolume, s.sfx, "SFX VOLUME")
         toggle(Id.MUSIC, x1, y0 + 224f, "MUSIC", s.music)
-        slider(Id.MUSIC_VOL, x1, y0 + 316f, s.musicVolume, s.music)
+        slider(Id.MUSIC_VOL, x1, y0 + 316f, s.musicVolume, s.music, "MUSIC VOLUME")
         toggle(Id.HAPTICS, x1, y0 + 448f, "VIBRATION", s.haptics)
 
         fun segment(id: Int, x: Float, y: Float, w: Float, label: String, on: Boolean) {
@@ -288,21 +288,40 @@ class Screens(private val g: Game) {
         c.restore()
 
         val y = H - 270f + min(0f, g.bottom - H)
-        tallyRow(c, mr, y + 82f, ml + 1388f + 40f)
+        tallyRow(c, mr, y + 198f, ml)
     }
 
-    /** Solved count and medals, right-aligned; the count is left out when it would reach past [left]. */
-    private fun tallyRow(c: Canvas, right: Float, baseline: Float, left: Float = 0f) {
+    /** Solved count and medals, right-aligned. Medals never cross [left]; the count is left out first when it would cross [solvedLeft]. Returns the left edge used. */
+    private fun tallyRow(c: Canvas, right: Float, baseline: Float, left: Float = 0f, solvedLeft: Float = left): Float {
+        val d = ui.display
+        var groupsW = 0f
+        for (i in 2 downTo 0) groupsW += measure(d, NUM[tally[i]], 40f) + 34f + 56f
+        val groupsLeft = right - groupsW
+        if (groupsLeft < left) return right
+
+        val solvedW = measure(ui.label, solved, 30f)
+        val showSolved = groupsLeft - solvedW >= maxOf(left, solvedLeft)
         var x = right
         for (i in 2 downTo 0) {
             val s = NUM[tally[i]]
-            ui.text(c, ui.display, s, x, baseline, 40f, Theme.TEXT, Paint.Align.RIGHT)
-            x -= ui.display.measureText(s) + 34f
+            ui.text(c, d, s, x, baseline, 40f, Theme.TEXT, Paint.Align.RIGHT)
+            x -= d.measureText(s) + 34f
             ui.medal(c, MEDALS[i], x, baseline - 14f, 24f)
             x -= 56f
         }
-        ui.label.textSize = 30f
-        if (x - ui.label.measureText(solved) >= left) ui.text(c, ui.label, solved, x, baseline - 1f, 30f, Theme.MUTED, Paint.Align.RIGHT)
+        if (showSolved) {
+            ui.text(c, ui.label, solved, x, baseline - 1f, 30f, Theme.MUTED, Paint.Align.RIGHT)
+            return x - solvedW
+        }
+        return groupsLeft
+    }
+
+    private fun measure(p: Paint, s: String, size: Float): Float {
+        val old = p.textSize
+        p.textSize = size
+        val w = p.measureText(s)
+        p.textSize = old
+        return w
     }
 
     // --- room list ----------------------------------------------------------------------------------------------
@@ -312,13 +331,17 @@ class Screens(private val g: Game) {
     private fun rooms(c: Canvas) {
         deck(c)
         header(c, "ROOMS")
-        tallyRow(c, mr, g.top + 108f)
+        val line = Rooms.chapters[g.chapterTab].line
+        val tagX = ml + TAB_W + 36f
+        val tagGuard = minOf(measure(ui.body, line, 34f), 360f) + 24f
+        val tallyLeft = tallyRow(c, mr, g.top + 108f, tagX, tagX + tagGuard)
+        val tagMaxW = tallyLeft - 24f - tagX
+        if (tagMaxW > 0f) ui.fit(c, ui.body, line, tagX, g.top + 116f, 34f, tagMaxW, Theme.MUTED)
         for (i in g.widgets.indices) {
             val w = g.widgets[i]
             if (w.kind == Widget.Kind.TAB) tab(c, w, i == g.focus)
             if (w.kind == Widget.Kind.CARD) card(c, w, w.id - Id.CARD, i == g.focus)
         }
-        ui.text(c, ui.body, Rooms.chapters[g.chapterTab].line, ml + TAB_W + 36f, g.top + 116f, 34f, Theme.MUTED)
     }
 
     private fun tab(c: Canvas, w: Widget, focused: Boolean) {
@@ -392,7 +415,7 @@ class Screens(private val g: Game) {
         ui.text(c, ui.label, "STEERING", x2, y0 - 8f, 28f, Theme.MUTED)
         ui.text(c, ui.label, if (g.settings.dpad) "D-PAD SIDE" else "D-PAD SIDE (STICK WORKS ANYWHERE)", x2, y0 + 172f, 28f, Theme.MUTED)
         ui.text(c, ui.body, "Keyboard and game controllers work too: arrows or left stick to move, R to restart.", ml, g.bottom - 92f, 30f, Theme.MUTED)
-        ui.text(c, ui.body, "Version 1.0.0. Plays offline. No ads, no tracking.", ml, g.bottom - 46f, 30f, Theme.FAINT)
+        ui.text(c, ui.body, "Version 1.0.1. Plays offline. No ads, no tracking.", ml, g.bottom - 46f, 30f, Theme.MUTED)
     }
 
     // --- how to play ------------------------------------------------------------------------------------------------

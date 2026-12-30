@@ -16,6 +16,7 @@ enum Game {
       load, save,
       haptic: kind => post('haptic', kind),
       keepScreenOn: on => post('awake', on),
+      otherAudio: app.otherAudio === true,
     };
     """
 }

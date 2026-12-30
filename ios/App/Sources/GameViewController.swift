@@ -1,3 +1,4 @@
+import AVFoundation
 import UIKit
 import WebKit
 
@@ -5,6 +6,7 @@ import WebKit
 final class GameViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelegate {
     private let bridge = HostBridge()
     private var web: WKWebView!
+    private var otherAudioTimer: Timer?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -67,13 +69,30 @@ final class GameViewController: UIViewController, WKNavigationDelegate, UIScroll
 
     /// The game pauses, saves and falls silent, as when Android pauses the activity.
     func pause() {
+        otherAudioTimer?.invalidate()
+        otherAudioTimer = nil
         web?.evaluateJavaScript(Game.pause)
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
     func resume() {
+        pushOtherAudio()
+        otherAudioTimer?.invalidate()
+        // Other music can start or stop while the scene stays active (Split View, Siri); keep the page posted.
+        otherAudioTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            self?.pushOtherAudio()
+        }
         web?.evaluateJavaScript(Game.resume)
         UIApplication.shared.isIdleTimerDisabled = bridge.awake
+    }
+
+    deinit {
+        otherAudioTimer?.invalidate()
+    }
+
+    private func pushOtherAudio() {
+        let on = AVAudioSession.sharedInstance().isOtherAudioPlaying
+        web?.evaluateJavaScript("window.GamePage && GamePage.otherAudio && GamePage.otherAudio(\(on))")
     }
 
     // MARK: - WKNavigationDelegate
@@ -86,6 +105,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, UIScroll
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         Log.shell.notice("web: loaded")
+        pushOtherAudio()
         webView.scrollView.pinchGestureRecognizer?.isEnabled = false
     }
 

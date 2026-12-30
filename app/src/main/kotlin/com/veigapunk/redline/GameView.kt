@@ -22,7 +22,7 @@ class GameView(context: Context, private val game: Game) : View(context), Choreo
     init {
         isFocusable = true
         isFocusableInTouchMode = true
-        keepScreenOn = true
+        keepScreenOn = false
         contentDescription = context.getString(R.string.app_name)
         if (Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
     }
@@ -43,6 +43,8 @@ class GameView(context: Context, private val game: Game) : View(context), Choreo
         if (!running) return
         if (last != 0L) game.update((now - last) / 1e9f)
         last = now
+        val awake = game.screen == Game.Screen.PLAY && game.overlay == Game.Overlay.NONE
+        if (keepScreenOn != awake) keepScreenOn = awake
         invalidate()
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -69,10 +71,11 @@ class GameView(context: Context, private val game: Game) : View(context), Choreo
             r = it.safeInsetRight
             b = it.safeInsetBottom
         }
-        val key = "$width,$height,$l,$t,$r,$b"
+        val density = resources.displayMetrics.density
+        val key = "$width,$height,$l,$t,$r,$b,$density"
         if (width == 0 || height == 0 || key == lastLayout) return
         lastLayout = key
-        game.resize(width, height, l, t, r, b)
+        game.resize(width, height, l, t, r, b, density)
     }
 
     @SuppressLint("ClickableViewAccessibility")

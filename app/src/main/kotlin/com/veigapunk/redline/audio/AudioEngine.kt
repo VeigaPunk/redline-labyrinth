@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.AudioTrack
 import android.os.Build
 import android.os.Process
@@ -43,6 +44,7 @@ class AudioEngine(context: Context) : AudioPort {
     private val written = AtomicInteger(0)
     private var worker: Worker? = null
     private var focusRequest: AudioFocusRequest? = null
+    private var playbackCallback: AudioManager.AudioPlaybackCallback? = null
     private var hasFocus = false
     private var active = false
 
@@ -58,8 +60,11 @@ class AudioEngine(context: Context) : AudioPort {
     override fun score(chapter: Int, intensity: Float) = score.select(chapter, intensity)
 
     override fun volumes(sfx: Float, music: Float) {
+        val musicWasOff = musicGain <= 0f
         sfxGain = sfx * sfx
         musicGain = music * music
+        // Turning Music back on is an explicit request to play over other music.
+        if (music > 0f && musicWasOff) yieldMusic = false
         if (active) updateFocus()
     }
 
@@ -67,7 +72,18 @@ class AudioEngine(context: Context) : AudioPort {
         if (active) return
         active = true
         focusGain = 1f
-        yieldMusic = manager?.isMusicActive == true
+        yieldMusic = otherMusicPlaying()
+        if (Build.VERSION.SDK_INT >= 26) {
+            val cb = object : AudioManager.AudioPlaybackCallback() {
+                override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) {
+                    if (!active || !yieldMusic || otherMusicPlaying(configs)) return
+                    yieldMusic = false
+                    updateFocus()
+                }
+            }
+            playbackCallback = cb
+            manager?.registerAudioPlaybackCallback(cb, null)
+        }
         updateFocus()
         worker = Worker().also { it.start() }
     }
@@ -75,6 +91,8 @@ class AudioEngine(context: Context) : AudioPort {
     fun pause() {
         if (!active) return
         active = false
+        if (Build.VERSION.SDK_INT >= 26) playbackCallback?.let { manager?.unregisterAudioPlaybackCallback(it) }
+        playbackCallback = null
         worker?.live = false
         worker = null
         dropFocus()
@@ -82,9 +100,27 @@ class AudioEngine(context: Context) : AudioPort {
 
     // --- audio focus -----------------------------------------------------------------------------------
 
+    private fun otherMusicPlaying(configs: List<AudioPlaybackConfiguration>? = null): Boolean {
+        val m = manager ?: return false
+        if (Build.VERSION.SDK_INT >= 26) {
+            val list = configs ?: m.activePlaybackConfigurations
+            return list.any {
+                val a = it.audioAttributes
+                // The list holds only players that are playing now.
+                !(a.usage == AudioAttributes.USAGE_GAME && a.contentType == AudioAttributes.CONTENT_TYPE_SONIFICATION) &&
+                    (a.usage == AudioAttributes.USAGE_MEDIA || a.contentType == AudioAttributes.CONTENT_TYPE_MUSIC)
+            }
+        }
+        @Suppress("DEPRECATION")
+        return m.isMusicActive
+    }
+
     private val onFocus = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
-            AudioManager.AUDIOFOCUS_GAIN -> focusGain = 1f
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                focusGain = 1f
+                yieldMusic = false
+            }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> focusGain = 0.25f
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> focusGain = 0f
             AudioManager.AUDIOFOCUS_LOSS -> {
