@@ -59,6 +59,7 @@ class Game(store: Store, private val audio: AudioPort, private val haptics: Hapt
         private set
     var bottom = 1080f
         private set
+    private var minTouchUnits = 48f
     private var ready = false
 
     val widgets = ArrayList<Widget>()
@@ -90,7 +91,10 @@ class Game(store: Store, private val audio: AudioPort, private val haptics: Hapt
     private var wipe = 2f
     private var wipeHold = 0f
     private var pending: (() -> Unit)? = null
+    private var pauseAfterTransition = false
     private var chapterCard = -1
+    private var stickX = 0f
+    private var stickY = 0f
 
     init {
         applyVolumes()
@@ -99,9 +103,10 @@ class Game(store: Store, private val audio: AudioPort, private val haptics: Hapt
 
     // --- viewport -----------------------------------------------------------------------------------
 
-    fun resize(pxW: Int, pxH: Int, insetL: Int, insetT: Int, insetR: Int, insetB: Int) {
+    fun resize(pxW: Int, pxH: Int, insetL: Int, insetT: Int, insetR: Int, insetB: Int, density: Float = 1f) {
         if (pxW <= 0 || pxH <= 0) return
         unit = min(pxH / 1080f, pxW / 1920f)
+        minTouchUnits = 48f * (if (density > 0f) density else 1f) / unit
         width = pxW / unit
         height = pxH / unit
         left = insetL / unit
@@ -111,7 +116,7 @@ class Game(store: Store, private val audio: AudioPort, private val haptics: Hapt
         ready = true
         steering.layout(left, right, bottom)
         demo.resize(this)
-        if (screen == Screen.PLAY) fitRoom(keepWorld = world?.level?.index == room)
+        if (screen == Screen.PLAY || settingsFromPause) fitRoom(keepWorld = world?.level?.index == room)
         rebuild()
     }
 
@@ -128,9 +133,10 @@ class Game(store: Store, private val audio: AudioPort, private val haptics: Hapt
         val tile = floor(min(min(availW / lvl.w, availH / lvl.h), 98f * unit)).toInt().coerceAtLeast(8)
         val k = tile / 40f
         val sp = sprites?.takeIf { it.k == k } ?: Sprites(k).also { sprites = it }
-        val r = RoomRenderer(lvl, tile, sp)
+        val trail = if (keepWorld) renderer?.trail else null
+        val r = RoomRenderer(lvl, tile, sp, trail ?: Trail())
         val w = if (keepWorld) world!! else World(lvl).also { world = it }
-        r.begin(w)
+        r.begin(w, clearTrail = trail == null)
         renderer = r
         roomX = floor((left + right) / 2 * unit - r.widthPx / 2f)
         roomY = floor((top + HUD) * unit + (availH - r.heightPx) / 2f)
@@ -212,6 +218,7 @@ class Game(store: Store, private val audio: AudioPort, private val haptics: Hapt
     private fun resume() {
         overlay = Overlay.NONE
         focus = -1
+        steering.axes(stickX, stickY)
         audio.score(chapterTab, 1f)
         rebuild()
     }
@@ -246,7 +253,10 @@ class Game(store: Store, private val audio: AudioPort, private val haptics: Hapt
     /** The app lost the foreground. */
     fun suspend() {
         steering.reset()
+        stickX = 0f
+        stickY = 0f
         held = null
+        if (pending != null) pauseAfterTransition = true
         pause()
         settings.save()
     }
@@ -258,7 +268,212 @@ class Game(store: Store, private val audio: AudioPort, private val haptics: Hapt
         held = null
         if (!ready) return
         screens.build(widgets)
+        layoutTouch()
         if (focus >= widgets.size) focus = -1
+    }
+
+    /** Sizes touch hit bounds up to [minTouchUnits] without moving or overlapping any drawn control. */
+    private fun layoutTouch() {
+        val n = widgets.size
+        if (n == 0) return
+        val xEdges = ArrayList<Pair<Int, Int>>()
+        val yEdges = ArrayList<Pair<Int, Int>>()
+        for (i in 0 until n) {
+            val a = widgets[i]
+            for (j in i + 1 until n) {
+                val b = widgets[j]
+                if (a.r <= b.l) xEdges += i to j
+                else if (b.r <= a.l) xEdges += j to i
+                else if (a.b <= b.t) yEdges += i to j
+                else if (b.b <= a.t) yEdges += j to i
+                else if (a.t <= b.t) yEdges += i to j
+                else yEdges += j to i
+            }
+        }
+        touchAxis(true, xEdges, left, right)
+        // Keep the Settings footer text clear.
+        touchAxis(false, yEdges, top, if (screen == Screen.SETTINGS) bottom - 130f else bottom)
+    }
+
+    private fun touchAxis(horizontal: Boolean, edges: List<Pair<Int, Int>>, safeLo: Float, safeHi: Float) {
+        val n = widgets.size
+        val minTouch = minTouchUnits
+        val gap = 1f
+        val cl = FloatArray(n)
+        val ch = FloatArray(n)
+        for (i in 0 until n) {
+            val w = widgets[i]
+            if (horizontal) {
+                // A slider thumb at 0% or 100% overhangs the track ends.
+                cl[i] = w.l - if (w.kind == Widget.Kind.SLIDER) 22f else 0f
+                ch[i] = w.r + if (w.kind == Widget.Kind.SLIDER) 22f else 0f
+            } else {
+                when (w.kind) {
+                    Widget.Kind.TOGGLE, Widget.Kind.BACK -> {
+                        cl[i] = w.cy - 28f
+                        ch[i] = w.cy + 28f
+                    }
+                    Widget.Kind.SLIDER -> {
+                        cl[i] = w.cy - 45f
+                        ch[i] = w.cy + 22f
+                    }
+                    Widget.Kind.PAUSE -> {
+                        cl[i] = w.cy - 21f
+                        ch[i] = w.cy + 21f
+                    }
+                    else -> {
+                        cl[i] = w.t
+                        ch[i] = w.b
+                    }
+                }
+            }
+        }
+
+        val parent = IntArray(n) { it }
+        fun find(x: Int): Int {
+            var r = x
+            while (parent[r] != r) r = parent[r]
+            var cur = x
+            while (parent[cur] != cur) {
+                val next = parent[cur]
+                parent[cur] = r
+                cur = next
+            }
+            return r
+        }
+        for (e in edges) {
+            val ru = find(e.first)
+            val rv = find(e.second)
+            if (ru != rv) parent[ru] = rv
+        }
+        val groups = HashMap<Int, MutableList<Int>>()
+        for (i in 0 until n) groups.getOrPut(find(i)) { ArrayList<Int>() }.add(i)
+
+        val idxOf = IntArray(n) { -1 }
+        for (members in groups.values) {
+            val sub = members.sortedWith(compareBy<Int>({ if (horizontal) widgets[it].l else widgets[it].t }, { it }))
+            val m = sub.size
+            for (k in 0 until m) idxOf[sub[k]] = k
+            val preds = Array(m) { ArrayList<Int>() }
+            val succs = Array(m) { ArrayList<Int>() }
+            for (e in edges) {
+                val pu = idxOf[e.first]
+                if (pu >= 0) {
+                    val pv = idxOf[e.second]
+                    preds[pv].add(pu)
+                    succs[pu].add(pv)
+                }
+            }
+            for (i in sub) idxOf[i] = -1
+
+            val cLo = FloatArray(m) { cl[sub[it]] }
+            val cHi = FloatArray(m) { ch[sub[it]] }
+            val sLo = FloatArray(m) { min(safeLo, cLo[it]) }
+            val sHi = FloatArray(m) { max(safeHi, cHi[it]) }
+            val ideal = FloatArray(m) { (cLo[it] + cHi[it]) / 2f }
+            val minS = FloatArray(m) { cHi[it] - cLo[it] }
+            val maxS = FloatArray(m) { max(minS[it], minTouch) }
+            val prio = BooleanArray(m) {
+                horizontal || widgets[sub[it]].kind == Widget.Kind.SLIDER || widgets[sub[it]].kind == Widget.Kind.PAUSE
+            }
+            val stS = FloatArray(m)
+            val ltS = FloatArray(m)
+            val posS = FloatArray(m)
+
+            fun tryPlace(s: FloatArray): Boolean {
+                for (k in 0 until m) {
+                    var lo = max(cHi[k] - s[k], sLo[k])
+                    for (p in preds[k]) lo = max(lo, stS[p] + s[p] + gap)
+                    val hi = min(cLo[k], sHi[k] - s[k])
+                    if (lo > hi + 0.001f) return false
+                    stS[k] = lo
+                }
+                for (k in m - 1 downTo 0) {
+                    var v = min(cLo[k], sHi[k] - s[k])
+                    for (u in succs[k]) v = min(v, ltS[u] - s[k] - gap)
+                    ltS[k] = v
+                }
+                for (k in 0 until m) {
+                    var lb = sLo[k]
+                    for (p in preds[k]) lb = max(lb, posS[p] + s[p] + gap)
+                    val latest = ltS[k]
+                    if (lb > latest + 0.001f) return false
+                    posS[k] = min(max(ideal[k] - s[k] / 2f, lb), latest)
+                }
+                return true
+            }
+
+            fun sizedInto(tp: Float, tn: Float, out: FloatArray) {
+                for (k in 0 until m) {
+                    val f = if (prio[k]) tp else tn
+                    out[k] = minS[k] + (maxS[k] - minS[k]) * f
+                }
+            }
+
+            val startS = minS.copyOf()
+            if (!tryPlace(startS)) continue
+            val chosenS = FloatArray(m)
+            val chosenSt = FloatArray(m)
+            for (k in 0 until m) {
+                chosenS[k] = startS[k]
+                chosenSt[k] = posS[k]
+            }
+
+            // Fit priority controls to the full touch target first, then grow the rest around them.
+            val sizedS = FloatArray(m)
+            var loT = 0f
+            var hiT = 1f
+            for (it in 0 until 20) {
+                val mid = (loT + hiT) / 2f
+                sizedInto(mid, 0f, sizedS)
+                if (tryPlace(sizedS)) loT = mid else hiT = mid
+            }
+            val tp = loT
+            loT = 0f
+            hiT = 1f
+            for (it in 0 until 20) {
+                val mid = (loT + hiT) / 2f
+                sizedInto(tp, mid, sizedS)
+                if (tryPlace(sizedS)) loT = mid else hiT = mid
+            }
+            val candS = FloatArray(m)
+            sizedInto(tp, loT, candS)
+            val order = ArrayList<Int>()
+            for (k in 0 until m) if (!prio[k]) order.add(k)
+            for (k in 0 until m) if (prio[k]) order.add(k)
+            val trialS = FloatArray(m)
+            for (k in order) {
+                val base = candS[k]
+                val cap = maxS[k]
+                if (cap - base > 0.01f) {
+                    var a = 0f
+                    var b = 1f
+                    for (it in 0 until 14) {
+                        val mid = (a + b) / 2f
+                        for (j in 0 until m) trialS[j] = candS[j]
+                        trialS[k] = base + (cap - base) * mid
+                        if (tryPlace(trialS)) a = mid else b = mid
+                    }
+                    candS[k] = base + (cap - base) * a
+                }
+            }
+            if (tryPlace(candS)) {
+                for (k in 0 until m) {
+                    chosenS[k] = candS[k]
+                    chosenSt[k] = posS[k]
+                }
+            }
+            for (k in 0 until m) {
+                val w = widgets[sub[k]]
+                if (horizontal) {
+                    w.touchL = chosenSt[k]
+                    w.touchR = chosenSt[k] + chosenS[k]
+                } else {
+                    w.touchT = chosenSt[k]
+                    w.touchB = chosenSt[k] + chosenS[k]
+                }
+            }
+        }
     }
 
     private fun applyVolumes() = audio.volumes(
@@ -347,7 +562,6 @@ class Game(store: Store, private val audio: AudioPort, private val haptics: Hapt
         if (held == null) {
             var hit: Widget? = null
             for (i in widgets.indices) if (widgets[i].hit(x, y, 0f)) hit = widgets[i]
-            if (hit == null) for (i in widgets.indices) if (widgets[i].hit(x, y, 22f)) hit = widgets[i]
             if (hit != null) {
                 held = hit
                 heldPointer = id
@@ -389,11 +603,17 @@ class Game(store: Store, private val audio: AudioPort, private val haptics: Hapt
         steering.reset()
     }
 
+    fun cancelPointer(id: Int) {
+        if (held != null && id == heldPointer) held = null else steering.up(id)
+    }
+
     // --- keyboard and gamepad ----------------------------------------------------------------------------------
 
     private var axisArmed = true
 
     fun axes(x: Float, y: Float) {
+        stickX = x
+        stickY = y
         if (playing()) {
             steering.axes(x, y)
             return
@@ -577,6 +797,10 @@ class Game(store: Store, private val audio: AudioPort, private val haptics: Hapt
             chapterCard = -1
             wipe = 1.001f
             act?.invoke()
+            if (pauseAfterTransition) {
+                pauseAfterTransition = false
+                pause()
+            }
         } else {
             wipe = min(2f, wipe + dt / 0.22f)
         }

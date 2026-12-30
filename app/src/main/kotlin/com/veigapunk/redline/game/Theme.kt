@@ -19,6 +19,7 @@ object Theme {
     const val WALL_LIT = 0xFF66758C.toInt()
 
     const val RED = 0xFFFF3B30.toInt()
+    const val RED_BUTTON = 0xFFE02E24.toInt()
     const val RED_DEEP = 0xFFC4201A.toInt()
     const val ICE = 0xFFDDF6FF.toInt()
     const val CYAN = 0xFF58D6FF.toInt()

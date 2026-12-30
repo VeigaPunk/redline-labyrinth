@@ -7,11 +7,12 @@ import web.Stream
 import web.window
 
 /** Same sounds and same mix as the Android class of this name; the page plays them. */
-class AudioEngine : AudioPort {
+class AudioEngine(private val otherAudio: () -> Boolean = { false }) : AudioPort {
     private var buffers: Array<dynamic>? = null
     private val score = Score(Sound.RATE)
     private var sfxGain = 0.8f
     private var musicGain = 0.6f
+    private var yieldMusic = otherAudio()
     private var musicNow = 0f
     private val mix = FloatArray(Stream.FRAMES * 2)
 
@@ -44,7 +45,8 @@ class AudioEngine : AudioPort {
     private fun fill(left: FloatArray, right: FloatArray) {
         mix.fill(0f)
         score.mix(mix, left.size, 1f)
-        val to = musicGain * 1.5f
+        yieldMusic = otherAudio()
+        val to = if (yieldMusic) 0f else musicGain * 1.5f
         for (i in left.indices) {
             val g = musicNow + (to - musicNow) * i / left.size
             left[i] = mix[i * 2] * g

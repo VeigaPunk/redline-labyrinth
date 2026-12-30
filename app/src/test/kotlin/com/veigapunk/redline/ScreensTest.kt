@@ -14,6 +14,7 @@ import com.veigapunk.redline.game.Id
 import com.veigapunk.redline.game.Silent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -255,6 +256,35 @@ class ScreensTest {
     }
 
     @Test
+    fun cancellingOnePointerKeepsTheOthers() {
+        val g = game()
+        g.startRoom(0)
+        g.pointerDown(3, 600f, 700f)
+        g.pointerMove(3, 700f, 700f)
+        g.pointerDown(5, 1200f, 300f)
+        g.cancelPointer(5)
+        assertEquals(1.0, g.steering.x.toDouble(), 1e-6)
+        val x0 = g.world!!.x
+        repeat(20) { g.update(1f / TICKS_PER_SECOND) }
+        assertTrue(g.world!!.x > x0 + 20)
+
+        val pause = g.widgets.first { it.id == Id.PAUSE }
+        g.pointerDown(5, pause.cx * g.unit, pause.cy * g.unit)
+        g.cancelPointer(5)
+        g.pointerUp(5, pause.cx * g.unit, pause.cy * g.unit)
+        assertEquals(Game.Overlay.NONE, g.overlay)
+        assertEquals(1.0, g.steering.x.toDouble(), 1e-6)
+
+        g.cancelPointer(3)
+        assertEquals(0.0, g.steering.x.toDouble(), 1e-6)
+        g.key(KeyEvent.KEYCODE_D, true)
+        g.pointerDown(8, pause.cx * g.unit, pause.cy * g.unit)
+        g.cancelPointer(8)
+        assertEquals(1.0, g.steering.x.toDouble(), 1e-6)
+        g.key(KeyEvent.KEYCODE_D, false)
+    }
+
+    @Test
     fun keyboardReachesEveryMenu() {
         val g = game()
         g.run(0.5f)
@@ -290,5 +320,124 @@ class ScreensTest {
         g.resize(1080, 2400, 0, 0, 0, 0)
         g.draw(Canvas(Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)))
         g.suspend()
+    }
+
+    @Test
+    fun resizeKeepsTrailAndRefitsFromSettings() {
+        val g = game()
+        g.startRoom(2)
+        g.playRoute(0.3)
+        val trail = g.renderer!!.trail
+        val tile = g.renderer!!.k
+        g.resize(1080, 2400, 0, 0, 0, 0)
+        assertSame(trail, g.renderer!!.trail)
+        assertTrue(g.renderer!!.k != tile)
+
+        g.pause()
+        g.run(0.5f)
+        g.tap(Id.SETTINGS)
+        g.run(1f)
+        assertEquals(Game.Screen.SETTINGS, g.screen)
+        g.resize(2400, 1080, 90, 0, 0, 0)
+        assertSame(trail, g.renderer!!.trail)
+        assertTrue(g.renderer!!.k == tile)
+        g.back()
+        g.run(1f)
+        assertEquals(Game.Screen.PLAY, g.screen)
+        assertEquals(Game.Overlay.PAUSE, g.overlay)
+    }
+
+    @Test
+    fun heldStickResumesOnlyAfterPauseNotBackground() {
+        val g = game()
+        g.startRoom(0)
+        g.axes(1f, 0f)
+        assertEquals(1.0, g.steering.x.toDouble(), 1e-6)
+        assertTrue(g.key(KeyEvent.KEYCODE_BUTTON_START, true))
+        assertEquals(Game.Overlay.PAUSE, g.overlay)
+        assertEquals(0.0, g.steering.x.toDouble(), 1e-6)
+        assertTrue(g.key(KeyEvent.KEYCODE_BUTTON_START, true))
+        assertEquals(Game.Overlay.NONE, g.overlay)
+        assertEquals(1.0, g.steering.x.toDouble(), 1e-6)
+
+        g.suspend()
+        assertEquals(Game.Overlay.PAUSE, g.overlay)
+        assertTrue(g.key(KeyEvent.KEYCODE_BUTTON_START, true))
+        assertEquals(Game.Overlay.NONE, g.overlay)
+        assertEquals(0.0, g.steering.x.toDouble(), 1e-6)
+    }
+
+    @Test
+    fun suspendDuringTransitionPausesNewRoom() {
+        val g = game()
+        g.startRoom(0)
+        g.openRoom(1)
+        assertTrue(g.switching)
+        g.suspend()
+        g.run(3f)
+        assertEquals(1, g.room)
+        assertEquals(Game.Screen.PLAY, g.screen)
+        assertEquals(Game.Overlay.PAUSE, g.overlay)
+        assertEquals(0, g.world!!.tick)
+
+        val chapter = game()
+        chapter.startRoom(0)
+        chapter.openRoom(10)
+        assertTrue(chapter.switching)
+        chapter.suspend()
+        chapter.run(4f)
+        assertEquals(10, chapter.room)
+        assertEquals(Game.Overlay.PAUSE, chapter.overlay)
+        assertEquals(0, chapter.world!!.tick)
+    }
+
+    @Test
+    fun touchBoundsReach48dpWithoutOverlap() {
+        val g = Game(store, Silent, Silent).also { it.resize(2400, 1080, 90, 0, 0, 0, 3f) }
+        g.startRoom(0)
+        val pause = g.widgets.first { it.id == Id.PAUSE }
+        assertEquals("pause drawing unchanged", 96f, pause.r - pause.l, 1e-3f)
+        assertEquals("pause drawing unchanged", 88f, pause.b - pause.t, 1e-3f)
+        assertTrue("pause touch width", (pause.touchR - pause.touchL) * g.unit / 3f >= 47.9f)
+        assertTrue("pause touch height", (pause.touchB - pause.touchT) * g.unit / 3f >= 47.9f)
+        // A poke left of the drawn pause button, inside its touch area, pauses without steering.
+        val px = (pause.touchL + 8f) * g.unit
+        assertTrue(px < pause.l * g.unit)
+        val py = pause.cy * g.unit
+        g.pointerDown(0, px, py)
+        g.pointerUp(0, px, py)
+        assertEquals(Game.Overlay.PAUSE, g.overlay)
+
+        val s = Game(store, Silent, Silent).also { it.resize(2400, 1080, 90, 0, 0, 0, 3f) }
+        s.tap(Id.SETTINGS)
+        s.run(1f)
+        assertEquals(Game.Screen.SETTINGS, s.screen)
+        for (id in listOf(Id.SFX_VOL, Id.MUSIC_VOL)) {
+            val w = s.widgets.first { it.id == id }
+            assertTrue(w.label.isNotBlank())
+            assertTrue("slider touch width", (w.touchR - w.touchL) * s.unit / 3f >= 47.9f)
+            assertTrue("slider touch height", (w.touchB - w.touchT) * s.unit / 3f >= 47.9f)
+        }
+        val back = s.widgets.first { it.id == Id.BACK }
+        assertTrue((back.touchB - back.touchT) * s.unit / 3f >= 47.9f)
+        for (i in s.widgets.indices) {
+            val a = s.widgets[i]
+            for (j in i + 1 until s.widgets.size) {
+                val b = s.widgets[j]
+                val ox = minOf(a.touchR, b.touchR) - maxOf(a.touchL, b.touchL)
+                val oy = minOf(a.touchB, b.touchB) - maxOf(a.touchT, b.touchT)
+                assertFalse("touch areas ${a.id} and ${b.id} overlap", ox > 0f && oy > 0f)
+            }
+        }
+        // Pressing above the drawn slider track hits the slider's touch area, not the toggle above it.
+        val vol = s.widgets.first { it.id == Id.SFX_VOL }
+        s.settings.sfxVolume = 10
+        val sx = (vol.l + (vol.r - vol.l) * 0.6f) * s.unit
+        val sy = (vol.touchT + 4f) * s.unit
+        assertTrue(sy < vol.t * s.unit)
+        s.pointerDown(0, sx, sy)
+        assertEquals(60, s.settings.sfxVolume)
+        assertTrue(s.settings.sfx)
+        s.pointerUp(0, sx, sy)
     }
 }

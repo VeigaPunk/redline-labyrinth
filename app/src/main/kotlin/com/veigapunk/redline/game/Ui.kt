@@ -13,9 +13,14 @@ class Widget(val id: Int, val kind: Kind, val l: Float, val t: Float, val r: Flo
     var on = false
     var value = 0f
     var press = 0f
+    /** Touch hit bounds in design units, kept clear of other widgets' hit bounds. Drawn bounds stay [l], [t], [r], [b]. */
+    var touchL = l
+    var touchT = t
+    var touchR = r
+    var touchB = b
     val cx get() = (l + r) / 2
     val cy get() = (t + b) / 2
-    fun hit(x: Float, y: Float, slop: Float) = x >= l - slop && x <= r + slop && y >= t - slop && y <= b + slop
+    fun hit(x: Float, y: Float, slop: Float) = x >= touchL - slop && x <= touchR + slop && y >= touchT - slop && y <= touchB + slop
 }
 
 /** Shared drawing vocabulary for menus and the in-room display. */
@@ -68,7 +73,7 @@ class Ui {
         val baseline = w.cy + 13f
         when (w.kind) {
             Widget.Kind.PRIMARY -> {
-                box(c, w.l, w.t, w.r, w.b, 14f, Theme.mix(Theme.RED, Theme.RED_DEEP, w.press))
+                box(c, w.l, w.t, w.r, w.b, 14f, Theme.mix(Theme.RED_BUTTON, Theme.RED_DEEP, w.press))
                 fitLabel(c, w, baseline, 37f, 0xFFFFFFFF.toInt())
             }
             Widget.Kind.SECONDARY -> {
@@ -101,6 +106,9 @@ class Ui {
                 c.drawCircle(if (w.on) tr - 28f else tl + 28f, w.cy, 19f, fill)
             }
             Widget.Kind.SLIDER -> {
+                val textColor = if (w.enabled) Theme.MUTED else Theme.FAINT
+                text(c, label, w.label, w.l, w.cy - 26f, 24f, textColor)
+                text(c, label, "${Math.round(w.value * 20) * 5}%", w.r, w.cy - 26f, 24f, textColor, Paint.Align.RIGHT)
                 box(c, w.l, w.cy - 4f, w.r, w.cy + 4f, 4f, Theme.LINE)
                 val x = w.l + (w.r - w.l) * w.value
                 val color = if (w.enabled) Theme.RED else Theme.FAINT

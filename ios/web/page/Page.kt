@@ -6,6 +6,9 @@ import android.view.KeyEvent
 
 internal val window: dynamic = js("globalThis")
 
+private var otherAudio = window.GameHost != undefined && window.GameHost.otherAudio == true
+internal fun otherAudioPlaying() = otherAudio
+
 interface WebGame {
     /** The canvas in device pixels, and how far the notch and the home indicator reach into it. */
     fun resize(width: Int, height: Int, left: Int, top: Int, right: Int, bottom: Int)
@@ -14,6 +17,7 @@ interface WebGame {
     fun move(id: Int, x: Float, y: Float)
     fun up(id: Int, x: Float, y: Float)
     fun cancel()
+    fun cancel(id: Int)
     fun key(code: Int, pressed: Boolean, repeat: Boolean): Boolean
     /** A gamepad's stick and D-pad, called when either changes. */
     fun axes(x: Float, y: Float, hatX: Float, hatY: Float)
@@ -30,6 +34,8 @@ fun keepScreenOn(on: Boolean) {
 
 /** Starts [make]'s game once the fonts named in index.html are there. */
 fun play(make: () -> WebGame) {
+    window.GamePage = js("({ pause: function() {}, resume: function() {} })")
+    window.GamePage.otherAudio = { on: Boolean -> otherAudio = on }
     val fonts = window.document.fonts
     val loading = js("Array").from(fonts).map { face: dynamic -> face.load() }
     window.Promise.all(loading).catch { why: dynamic -> window.console.error("fonts", why) }.then { Page(make()).open() }
@@ -61,7 +67,6 @@ private class Page(private val game: WebGame) {
         window.addEventListener("keyup") { e: dynamic -> key(e, false) }
         window.document.addEventListener("visibilitychange") { if (window.document.hidden.unsafeCast<Boolean>()) pause() else resume() }
         // Called by the iOS shell as the app leaves and returns to the front.
-        window.GamePage = js("({})")
         window.GamePage.pause = { pause() }
         window.GamePage.resume = { resume() }
         window.requestAnimationFrame(::frame)
@@ -114,7 +119,7 @@ private class Page(private val game: WebGame) {
             }
             "pointermove" -> if (id in held) game.move(id, x, y)
             "pointerup" -> if (held.remove(id)) game.up(id, x, y)
-            else -> if (held.remove(id)) { held.clear(); game.cancel() }
+            else -> if (held.remove(id)) game.cancel(id)
         }
     }
 
@@ -145,25 +150,26 @@ private class Page(private val game: WebGame) {
     }
 
     private fun gamepad() {
-        val pads = window.navigator.getGamepads?.call(window.navigator) ?: return
+        val pads = window.navigator.getGamepads?.call(window.navigator)
+        if (pads == null || pads == undefined) {
+            releaseGamepad()
+            return
+        }
         var pad: dynamic = null
-        for (i in 0 until pads.length.unsafeCast<Int>()) if (pads[i] != null) { pad = pads[i]; break }
-        if (pad == null || pad.mapping != "standard") return
+        for (i in 0 until pads.length.unsafeCast<Int>()) {
+            val candidate = pads[i]
+            if (candidate != null && candidate.mapping == "standard") { pad = candidate; break }
+        }
+        if (pad == null) {
+            releaseGamepad()
+            return
+        }
         for (i in buttons.indices) {
             val now = pad.buttons[i]?.pressed == true
             if (now == buttons[i]) continue
             buttons[i] = now
-            val code = when (i) {
-                0 -> KeyEvent.KEYCODE_BUTTON_A
-                1 -> KeyEvent.KEYCODE_BUTTON_B
-                2 -> KeyEvent.KEYCODE_BUTTON_X
-                3 -> KeyEvent.KEYCODE_BUTTON_Y
-                5 -> KeyEvent.KEYCODE_BUTTON_R1
-                8 -> KeyEvent.KEYCODE_BUTTON_SELECT
-                9 -> KeyEvent.KEYCODE_BUTTON_START
-                else -> continue
-            }
-            game.key(code, now, false)
+            val code = buttonKey(i)
+            if (code != 0) game.key(code, now, false)
         }
         fun hat(plus: Int, minus: Int) = (if (buttons[plus]) 1f else 0f) - (if (buttons[minus]) 1f else 0f)
         val now = floatArrayOf(pad.axes[0].unsafeCast<Float>(), pad.axes[1].unsafeCast<Float>(), hat(15, 14), hat(13, 12))
@@ -172,10 +178,33 @@ private class Page(private val game: WebGame) {
         game.axes(now[0], now[1], now[2], now[3])
     }
 
+    private fun buttonKey(i: Int) = when (i) {
+        0 -> KeyEvent.KEYCODE_BUTTON_A
+        1 -> KeyEvent.KEYCODE_BUTTON_B
+        2 -> KeyEvent.KEYCODE_BUTTON_X
+        3 -> KeyEvent.KEYCODE_BUTTON_Y
+        5 -> KeyEvent.KEYCODE_BUTTON_R1
+        8 -> KeyEvent.KEYCODE_BUTTON_SELECT
+        9 -> KeyEvent.KEYCODE_BUTTON_START
+        else -> 0
+    }
+
+    private fun releaseGamepad() {
+        if (buttons.none { it } && stick.all { it == 0f }) return
+        for (i in buttons.indices) if (buttons[i]) {
+            val code = buttonKey(i)
+            if (code != 0) game.key(code, false, false)
+        }
+        buttons.fill(false)
+        stick.fill(0f)
+        game.axes(0f, 0f, 0f, 0f)
+    }
+
     private fun pause() {
         if (paused) return
         paused = true
         held.clear()
+        stick.fill(Float.NaN)
         game.cancel()
         game.pause()
         Sound.suspend()

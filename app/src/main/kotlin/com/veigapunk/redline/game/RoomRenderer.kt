@@ -28,13 +28,11 @@ import kotlin.math.sin
 private const val T = TILE.toFloat()
 
 /** Paints one room. Walls, floor and rails are baked into a bitmap; only moving parts are drawn per frame. */
-class RoomRenderer(val level: Level, tilePx: Int, private val sprites: Sprites) {
+class RoomRenderer(val level: Level, tilePx: Int, private val sprites: Sprites, val trail: Trail = Trail()) {
     val k = tilePx / T
     val widthPx = level.w * tilePx
     val heightPx = level.h * tilePx
     private val backdrop: Bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-
-    val trail = Trail()
     val particles = Particles()
     private val doorOpen = FloatArray(3)
     private var gateGlow = 0f
@@ -56,9 +54,11 @@ class RoomRenderer(val level: Level, tilePx: Int, private val sprites: Sprites) 
         backdrop.prepareToDraw()
     }
 
-    fun begin(world: World) {
-        trail.clearGhost()
-        trail.reset(world.x.toFloat(), world.y.toFloat())
+    fun begin(world: World, clearTrail: Boolean = true) {
+        if (clearTrail) {
+            trail.clearGhost()
+            trail.reset(world.x.toFloat(), world.y.toFloat())
+        }
         particles.clear()
         doorOpen.fill(0f)
         gateGlow = if (world.gateOpen) 1f else 0f
